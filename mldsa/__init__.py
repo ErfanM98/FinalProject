@@ -955,10 +955,6 @@ class MLDSA:
 # Precompute zetas[0..255]
 MLDSA.ZETAS = [0] + [pow(MLDSA.ZETA, MLDSA.bit_rev8(m), MLDSA.q) for m in range(1, 256)]
 
-# my_msg = b'erfan'
-# my_pk, my_sk = keygen()
-# my_sig = sign(my_sk, my_msg)
-# assert verify(my_pk, my_msg, my_sig) #
 
 # my_msg = b'erfan'
 # m =  MLDSA(mode= MLDSA.ML_DSA_65)
