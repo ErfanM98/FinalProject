@@ -1,7 +1,10 @@
 # mldsa/__init__.py
 
 import secrets
-from helpers import H, G
+try:
+    from helpers import H, G
+except ImportError:
+    from .helpers import H, G
 class MLDSA:
     # Universal FIPS 204 constants (same for all modes)
     Q = q = 8380417  # 2^23 - 2^13 + 1
@@ -816,8 +819,7 @@ class MLDSA:
 
     # Algorithm 6
     def keygen_internal(self, xi: bytes) -> tuple[bytes, bytes]:
-
-        expansion = H(b''.join([xi, self.integer_to_bytes(self.k, 1), self.integer_to_bytes(self.l, 1)]), 128)
+        expansion = H(xi + self.integer_to_bytes(self.k, 1) + self.integer_to_bytes(self.l, 1), 128)
         rho = expansion[:32]
         rho_prime = expansion[32:96]
         K = expansion[-32:]
@@ -958,8 +960,9 @@ MLDSA.ZETAS = [0] + [pow(MLDSA.ZETA, MLDSA.bit_rev8(m), MLDSA.q) for m in range(
 # my_sig = sign(my_sk, my_msg)
 # assert verify(my_pk, my_msg, my_sig) #
 
-my_msg = b'erfan'
-m =  MLDSA(mode= MLDSA.ML_DSA_65)
-my_pk, my_sk = m.keygen()
-my_sig = m.sign(my_sk, my_msg)
-assert m.verify(my_pk, my_msg, my_sig) #
+# my_msg = b'erfan'
+# m =  MLDSA(mode= MLDSA.ML_DSA_65)
+# my_pk, my_sk = m.keygen()
+# my_sig = m.sign(my_sk, my_msg)
+# assert m.verify(my_pk, my_msg, my_sig) #
+
