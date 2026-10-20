@@ -3,6 +3,10 @@
   <component name="NewModuleRootManager">
     <content url="file://$MODULE_DIR$">
       <excludeFolder url="file://$MODULE_DIR$/.venv" />
+      <excludeFolder url="file://$MODULE_DIR$/mldsa/api.py" />
+      <excludeFolder url="file://$MODULE_DIR$/mldsa/ntt.py" />
+      <excludeFolder url="file://$MODULE_DIR$/mldsa/packing.py" />
+      <excludeFolder url="file://$MODULE_DIR$/mldsa/params.py" />
     </content>
     <orderEntry type="jdk" jdkName="Python 3.14 (FinalProject)" jdkType="Python SDK" />
     <orderEntry type="sourceFolder" forTests="false" />
