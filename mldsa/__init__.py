@@ -20,7 +20,6 @@ class MLDSA:
         'mode', 'k', 'l', 'eta', 'TAU', 'beta',
         'lambd', 'gamma1', 'gamma2', 'omega', 'c_tilde_bytes'
     )
-
     def __init__(self, mode: int = ML_DSA_44) -> None:
         self.mode = mode
 
@@ -54,12 +53,15 @@ class MLDSA:
         return self.keygen_internal(xi)
 
     # Algorithm 2
-    def sign(self, sk: bytes, M: bytes, ctx: bytes = b"") -> bytes:
+    def sign(self, sk: bytes, M: bytes, ctx: bytes | None = b"") -> bytes:
+        if ctx is None:
+            ctx = b""
         # # 1: if |ctx| > 255 then return ⊥
         assert len(ctx) < 256
         # 2: M' = IntegerToBytes(0, 1) || IntegerToBytes(|ctx|, 1) || ctx || M
         M_prime = self.integer_to_bytes(0, 1) + self.integer_to_bytes(len(ctx), 1) + ctx + M
-        rnd = secrets.token_bytes(32)
+        # rnd = secrets.token_bytes(32)
+        rnd = bytes(32)
         return self.sign_internal(sk, M_prime, rnd)
 
     # Algorithm 3
@@ -74,14 +76,13 @@ class MLDSA:
     def EXPECTED_SIG_LEN(self) -> int:
         return (self.lambd // 4) + self.l * 32 * (1 + (self.gamma1 - 1).bit_length()) + self.omega + self.k
 
-    def verify(self, pk: bytes, M: bytes, sig: bytes, ctx: bytes = b"") -> bool:
-        assert len(ctx) < 256
+    def verify(self, pk: bytes, M: bytes, sig: bytes, ctx: bytes | None = b"") -> bool:
+        assert ctx and len(ctx) < 256
         # Section 3.6.2 Requirement: Length checks on pk and σ
         if len(pk) != self.EXPECTED_PK_LEN or len(sig) != self.EXPECTED_SIG_LEN:
             return False
 
         M_prime = self.integer_to_bytes(0, 1) + self.integer_to_bytes(len(ctx), 1) + ctx + M
-
         return self.verify_internal(pk, M_prime, sig)
 
     # Algorithm 11
@@ -408,38 +409,29 @@ class MLDSA:
             # 9: t0[i] = BitUnpack(w_i, 2^(d-1) - 1, 2^(d-1))
             t0[i] = self.bit_unpack(w_i, a_t0, b_t0)
             offset += poly_t0_len
-
         # 11: return (ρ, K, tr, s1, s2, t0)
         return rho, K, tr, s1, s2, t0
     # Algorithm 26
     def sig_encode(self, c_tilde: bytes, z: list[list[int]], _h: list[list[int]]) -> bytes:
         # 1: σ = c̃
         sigma = bytearray(c_tilde)
-
         # 2: for i from 0 to l - 1 do
         for i in range(self.l):
             # 3: σ = σ || BitPack(z[i], γ₁ - 1, γ₁)
             sigma.extend(self.bit_pack(z[i], self.gamma1 - 1, self.gamma1))
         # 4: end for
-
-        # 5: σ = σ || HintBitPack(h)
-        sigma.extend(self.hint_bit_pack(_h))
-
-        # 6: return σ
-        return bytes(sigma)
+        sigma.extend(self.hint_bit_pack(_h)) # 5: σ = σ || HintBitPack(h)
+        return bytes(sigma) # 6: return σ
 
     # Algorithm 27
     def sig_decode(self, sigma: bytes) -> tuple[bytes, list[list[int]], list[list[int]] | None]:
         # 1: Unpack (c̃, x_0, ..., x_{l-1}, y) from σ
         c_tilde_len = self.lambd // 4  # λ / 4 bytes (32 bytes for ML-DSA-44)
         c_tilde = sigma[:c_tilde_len]
-
         # Each packed polynomial in z occupies 32 * (1 + bitlen(γ₁ - 1)) bytes
         poly_z_len = 32 * (1 + (self.gamma1 - 1).bit_length())
-
         offset = c_tilde_len
         z = [[0] * 256 for _ in range(self.l)]
-
         # 2: for i from 0 to l - 1 do
         for i in range(self.l):
             x_i = sigma[offset : offset + poly_z_len]
@@ -447,13 +439,10 @@ class MLDSA:
             z[i] = self.bit_unpack(x_i, self.gamma1 - 1, self.gamma1)
             offset += poly_z_len
         # 4: end for
-
         # y corresponds to the remaining ω + k bytes
         y = sigma[offset : offset + self.omega + self.k]
-
         # 5: h = HintBitUnpack(y)
         h = self.hint_bit_unpack(y)
-
         # 6: return (c̃, z, h)
         return c_tilde, z, h
 
@@ -461,18 +450,14 @@ class MLDSA:
     def w1_encode(self, w1: list[list[int]]) -> bytes:
         # Upper bound for coefficients in w₁: (q - 1) / (2γ₂) - 1
         bound = (self.q - 1) // (2 * self.gamma2) - 1
-
         # 1: w̃₁ = ()
         w1_tilde = bytearray()
-
         # 2: for i from 0 to k - 1 do
         for i in range(self.k):
             # 3: w̃₁ = w̃₁ || SimpleBitPack(w₁[i], (q - 1)/(2γ₂) - 1)
             w1_tilde.extend(self.simple_bit_pack(w1[i], bound))
         # 4: end for
-
-        # 5: return w̃₁
-        return bytes(w1_tilde)
+        return bytes(w1_tilde) # 5: return w̃₁
 
     # Algorithm 29
     def sample_in_ball(self, rho: bytes) -> list[int]:
@@ -480,19 +465,13 @@ class MLDSA:
         # Lines 2-3
         ctx = H.Init()
         ctx = H.Absorb(ctx, rho)
-
-        # Line 4: Squeeze 8 bytes
-        ctx, s = H.Squeeze(ctx, 8)
-
-        # Line 5: Convert 8 bytes (64 bits) to bit array
-        h = self.bytes_to_bits(s)
-
+        ctx, s = H.Squeeze(ctx, 8) # Line 4: Squeeze 8 bytes
+        h = self.bytes_to_bits(s) # Line 5: Convert 8 bytes (64 bits) to bit array
         # Lines 6-13
         for i in range(256 - self.TAU, 256):
             # Line 7: Squeeze 1 byte
             ctx, j_raw = H.Squeeze(ctx, 1)
             j = j_raw[0]  # Convert single byte to integer in [0, 255]
-
             # Lines 8-10: Rejection sampling in {0, ..., i}
             while j > i:
                 ctx, j_raw = H.Squeeze(ctx, 1)
@@ -501,7 +480,6 @@ class MLDSA:
             # Lines 11-12
             c[i] = c[j]
             c[j] = 1 if h[i + self.TAU - 256] == 0 else -1
-
         return c
 
     # Algorithm 30
@@ -525,8 +503,7 @@ class MLDSA:
                 a_hat[j] = val
                 j += 1
         # Line 10: end while
-        # Line 11: return a_hat
-        return a_hat
+        return a_hat # Line 11: return a_hat
 
     # Algorithm 31
     def rej_bounded_poly(self, rho: bytes) -> list[int]:
@@ -587,7 +564,6 @@ class MLDSA:
             seed_r_plus_l = rho + self.integer_to_bytes(r + self.l, 2)
             s2[r] = self.rej_bounded_poly(seed_r_plus_l)
         # 6: end for
-
         # 7: return (s1, s2)
         return s1, s2
 
@@ -656,7 +632,6 @@ class MLDSA:
         else:
             # r_1 = (r^+ - r_0) / (2γ₂)
             r1 = (r_plus - r0) // alpha
-
         # 8: return (r1, r0)
         return r1, r0
 
@@ -679,11 +654,8 @@ class MLDSA:
 
     # Algorithm 39
     def make_hint(self, z: int, r: int) -> int:
-        # 1: r1 = HighBits(r)
-        r1 = self.high_bits(r)
-        # 2: v1 = HighBits(r + z mod q)
-        v1 = self.high_bits((r + z) % self.q)
-        # 3: return [[r1 ≠ v1]]
+        r1 = self.high_bits(r) # 1: r1 = HighBits(r)
+        v1 = self.high_bits((r + z) % self.q) # 2: v1 = HighBits(r + z mod q)
         return 1 if r1 != v1 else 0
 
     def make_hint_vector(self, z: list[list[int]], r: list[list[int]]) -> list[list[int]]:
@@ -706,9 +678,7 @@ class MLDSA:
         # 6-8: if h = 1 and r0 ≤ 0 then return (r1 - 1) mod m
         if h == 1 and r0 <= 0:
             return (r1 - 1) % m
-        # 9: return r1
-        return r1
-
+        return r1 # 9: return r1
     def use_hint_vector(self, h: list[list[int]], r: list[list[int]]) -> list[list[int]]:
         """Applies UseHint componentwise across vectors h and r."""
         return [[self.use_hint(h[i][j], r[i][j]) for j in range(256)] for i in range(len(h))]
@@ -724,7 +694,6 @@ class MLDSA:
             b_rev[i] = b[7 - i]
         r = MLDSA.bits_to_integer(b_rev, 8)
         return r
-
     # Algorithm 41
     # Precompute zetas[0..255]
     ZETAS: list[int] = []
@@ -735,7 +704,6 @@ class MLDSA:
         w_hat = w[:] # lines 1-3
         _m = 0
         _len = 128
-
         while _len >= 1:
             start = 0
             while start < 256:
@@ -749,7 +717,6 @@ class MLDSA:
             _len //= 2 # line 18
 
         return w_hat
-
     # Algorithm 42
     def ntt_inv(self, w_hat: list[int]) -> list[int]:
         assert len(w_hat) == 256
@@ -770,7 +737,6 @@ class MLDSA:
                 # end for line 16
                 start += 2 * _len
 
-            # end while
             _len *= 2 # line 19
         # line 21: f is calculated above (before the function declaration)
         w = [(self.f * x) % self.q for x in w]
@@ -804,18 +770,13 @@ class MLDSA:
     def matrix_vector_ntt(self, M_hat: list[list[list[int]]], v_hat: list[list[int]]) -> list[list[int]]:
         # 1: ŵ = 0^k
         w_hat = [[0] * 256 for _ in range(self.k)]
-
         # 2: for i from 0 to k - 1 do
         for i in range(self.k):
-            # 3: for j from 0 to l - 1 do
-            for j in range(self.l):
+            for j in range(self.l): # 3: for j from 0 to l - 1 do
                 # 4: ŵ[i] = AddNTT(ŵ[i], MultiplyNTT(M̂[i, j], v̂[j]))
                 prod = self.multiply_ntt(M_hat[i][j], v_hat[j])
                 w_hat[i] = self.add_ntt(w_hat[i], prod)
-            # 5: end for
-        # 6: end for
-        # 7: return ŵ
-        return w_hat
+        return w_hat # 7: return ŵ
 
     # Algorithm 6
     def keygen_internal(self, xi: bytes) -> tuple[bytes, bytes]:
@@ -915,7 +876,6 @@ class MLDSA:
             if self.vector_norm_inf(ct0) >= self.gamma2 or ones_in_h > self.omega:
                 kappa += self.l
                 continue
-
             # If both checks passed, exit the rejection loop
             break
 
@@ -954,11 +914,3 @@ class MLDSA:
 
 # Precompute zetas[0..255]
 MLDSA.ZETAS = [0] + [pow(MLDSA.ZETA, MLDSA.bit_rev8(m), MLDSA.q) for m in range(1, 256)]
-
-
-# my_msg = b'erfan'
-# m =  MLDSA(mode= MLDSA.ML_DSA_65)
-# my_pk, my_sk = m.keygen()
-# my_sig = m.sign(my_sk, my_msg)
-# assert m.verify(my_pk, my_msg, my_sig) #
-
