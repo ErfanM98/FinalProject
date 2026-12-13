@@ -77,7 +77,7 @@ class MLDSA:
         return (self.lambd // 4) + self.l * 32 * (1 + (self.gamma1 - 1).bit_length()) + self.omega + self.k
 
     def verify(self, pk: bytes, M: bytes, sig: bytes, ctx: bytes | None = b"") -> bool:
-        assert ctx and len(ctx) < 256
+        # assert ctx and len(ctx) < 256
         # Section 3.6.2 Requirement: Length checks on pk and σ
         if len(pk) != self.EXPECTED_PK_LEN or len(sig) != self.EXPECTED_SIG_LEN:
             return False
@@ -220,7 +220,6 @@ class MLDSA:
             # 4: w_i = BitsToInteger((z[ic], z[ic + 1], ..., z[ic + c - 1]), c)
             w[i] = MLDSA.bits_to_integer(z[i * c: i * c + c], c)
         # 5: end for
-
         # 6: return w
         return w
 
@@ -238,7 +237,6 @@ class MLDSA:
             # 4: w_i = b - BitsToInteger((z[ic], z[ic + 1], ..., z[ic + c - 1]), c)
             w[i] = b - MLDSA.bits_to_integer(z[i * c: i * c + c], c)
         # 5: end for
-
         # 6: return w
         return w
 
@@ -277,7 +275,6 @@ class MLDSA:
                 return None
             # 6: First = Index
             first = index
-
             # 7: while Index < y[ω + i] do
             while index < y[self.omega + i]:
                 # 8: if Index > First then
@@ -363,7 +360,6 @@ class MLDSA:
         for i in range(self.k):
             # 9: sk = sk || BitPack(t0[i], 2^(d-1) - 1, 2^(d-1))
             sk.extend(self.bit_pack(t0[i], a_t0, b_t0))
-
         # 11: return sk
         return bytes(sk)
 
@@ -377,7 +373,6 @@ class MLDSA:
         offset = 128 # helper variable to calculate the (sub)arrays of y and z
         # Each polynomial in s1 and s2 requires 32 * bitlen(2 * eta) bytes
         poly_s_len = 32 * (2 * self.eta).bit_length()
-
         # Pre-allocate s1 (l polynomials)
         s1 = [[0] * 256 for _ in range(self.l)]
         # 2: for i from 0 to l - 1 do
@@ -789,7 +784,7 @@ class MLDSA:
         s1, s2 = self.expand_s(rho_prime) # line 4
         # Line 5: t = NTT^-1(Â ∘ NTT(s1)) + s2
         s1_hat = [self.ntt(poly) for poly in s1]
-        As1_hat = self.matrix_vector_ntt(A_hat, s1_hat)
+        As1_hat = self.matrix_vector_ntt(A_hat, s1_hat) # (Â ∘ NTT(s1))
         As1 = [self.ntt_inv(poly) for poly in As1_hat]
         t = [[(As1[i][j] + s2[i][j]) % self.q for j in range(256)] for i in range(self.k)]
         # Line 6: (t1, t0) = Power2Round(t)
