@@ -12,7 +12,6 @@ class H_Function:
     Namespace for H (SHAKE256) per FIPS 204 Section 3.7.
     Supports both H(data, length) and H.Init() / H.Absorb() / H.Squeeze().
     """
-
     @staticmethod
     def __call__(data: bytes, length_in_bytes: int) -> bytes:
         """One-shot usage: H(data, ℓ)"""

@@ -172,7 +172,6 @@ class MLDSA:
         #
         # Faster method:
         return self.simple_bit_pack_fast(w, b)
-
     # Faster method:
 
     @staticmethod
