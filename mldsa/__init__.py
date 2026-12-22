@@ -176,34 +176,42 @@ class MLDSA:
 
     @staticmethod
     def simple_bit_pack_fast(w: list[int], b: int) -> bytes:
-        c = MLDSA.bitlen(b)
-        total_bits = 256 * c
-        out = bytearray(total_bits // 8)
-        bit_cursor = 0
+        c = b.bit_length()
+        out = bytearray((len(w) * c + 7) // 8)
+        acc = 0
+        acc_bits = 0
+        idx = 0
         for coeff in w:
-            # Pack c bits of coeff (little-endian) into the byte stream
-            for j in range(c):
-                bit = (coeff >> j) & 1
-                # byte_idx = bit_cursor // 8
-                byte_idx = bit_cursor >> 3 # bitwise is faster
-                bit_idx = bit_cursor % 8
-                out[byte_idx] |= (bit << bit_idx)
-                bit_cursor += 1
-
+            acc |= coeff << acc_bits
+            acc_bits += c
+            while acc_bits >= 8:
+                out[idx] = acc & 0xFF
+                acc >>= 8
+                acc_bits -= 8
+                idx += 1
+        if acc_bits:
+            out[idx] = acc & 0xFF
         return bytes(out)
     # Algorithm 17
 
     @staticmethod
     def bit_pack(w: list[int], a: int, b: int) -> bytes:
-        c = MLDSA.bitlen(a + b)
-        z = []  # Empty bit string
-
-        # Lines 2-4: Pack (b - w_i) into c bits for each coefficient
+        c = (a + b).bit_length()
+        out = bytearray((len(w) * c + 7) // 8)
+        acc = 0
+        acc_bits = 0
+        idx = 0
         for coeff in w:
-            z.extend(MLDSA.integer_to_bits(b - coeff, c))
-
-        # Line 5: Convert the concatenated bit string into bytes
-        return MLDSA.bits_to_bytes(z)
+            acc |= (b - coeff) << acc_bits
+            acc_bits += c
+            while acc_bits >= 8:
+                out[idx] = acc & 0xFF
+                acc >>= 8
+                acc_bits -= 8
+                idx += 1
+        if acc_bits:
+            out[idx] = acc & 0xFF
+        return bytes(out)
 
     # Algorithm 18
     @staticmethod
