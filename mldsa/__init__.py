@@ -101,7 +101,7 @@ class MLDSA:
         return (x % (256 ** alpha)).to_bytes(alpha, byteorder='little')
 
     # Algorithm 9
-    # TODO: Explanation in the report
+    # Explanation in the report
     @staticmethod
     def integer_to_bits(x: int, alpha: int) -> list[int]:
         return [(x >> i) & 1 for i in range(alpha)]
@@ -193,7 +193,6 @@ class MLDSA:
             out[idx] = acc & 0xFF
         return bytes(out)
     # Algorithm 17
-
     @staticmethod
     def bit_pack(w: list[int], a: int, b: int) -> bytes:
         c = (a + b).bit_length()
@@ -201,9 +200,11 @@ class MLDSA:
         acc = 0
         acc_bits = 0
         idx = 0
+        # Lines 2-4: Pack (b - w_i) into c bits for each coefficient
         for coeff in w:
             acc |= (b - coeff) << acc_bits
             acc_bits += c
+            # Line 5: Convert the concatenated bit string into bytes
             while acc_bits >= 8:
                 out[idx] = acc & 0xFF
                 acc >>= 8
@@ -490,25 +491,34 @@ class MLDSA:
         # Line 1: j = 0
         j = 0
         a_hat = [0] * 256
+        q = MLDSA.q
         # Line 2: ctx = G.Init()
         ctx = G.Init()
         # Line 3: ctx = G.Absorb(ctx, ρ)
         ctx = G.Absorb(ctx, rho)
+        chunk = 840  # Multiple of 3; covers ~256 accepted samples in 1 squeeze
         # Line 4: while j < 256 do
         while j < 256:
-            # Line 5: (ctx, s) = G.Squeeze(ctx, 3)
-            ctx, s = G.Squeeze(ctx, 3)
-            # Line 6: a_hat[j] = CoeffFromThreeBytes(s[0], s[1], s[2])
-            val = MLDSA.coeff_from_three_bytes(s[0], s[1], s[2])
-            # Line 7-9: if a_hat[j] ≠ ⊥ then j = j + 1
-            if val is not None:
-                a_hat[j] = val
-                j += 1
+            # Line 5: (ctx, s) = G.Squeeze(ctx, 3) (batched in chunks)
+            ctx, buf = G.Squeeze(ctx, chunk)
+            for i in range(0, len(buf), 3):
+                # Line 6: a_hat[j] = CoeffFromThreeBytes(s[0], s[1], s[2])
+                z = ((buf[i + 2] & 0x7F) << 16) | (buf[i + 1] << 8) | buf[i]
+                # Line 7-9: if a_hat[j] ≠ ⊥ then j = j + 1
+                if z < q:
+                    a_hat[j] = z
+                    j += 1
+                    if j == 256:
+                        return a_hat  # Line 11: return a_hat
+            chunk = 168
         # Line 10: end while
-        return a_hat # Line 11: return a_hat
+        return a_hat  # Line 11: return a_hat
 
     # Algorithm 31
     def rej_bounded_poly(self, rho: bytes) -> list[int]:
+        eta = self.eta
+        if eta not in (2, 4):
+            raise ValueError("eta must be either 2 or 4")
         # 1: j = 0
         j = 0
         a = [0] * 256
@@ -516,28 +526,58 @@ class MLDSA:
         ctx = H.Init()
         # 3: ctx = H.Absorb(ctx, ρ)
         ctx = H.Absorb(ctx, rho)
+        chunk = 272
         # 4: while j < 256 do
         while j < 256:
-            # 5: z = H.Squeeze(ctx, 1)
-            ctx, z_bytes = H.Squeeze(ctx, 1)
-            z = z_bytes[0]
-            # 6: z0 = CoeffFromHalfByte(z mod 16)
-            z0 = self.coeff_from_half_byte(z % 16)
-            # 7: z1 = CoeffFromHalfByte(⌊z / 16⌋)
-            z1 = self.coeff_from_half_byte(z // 16)
-            # 8: if z0 ≠ ⊥ then
-            if z0 is not None:
-                # 9: a_j = z0
-                a[j] = z0
-                # 10: j = j + 1
-                j += 1
-            # 11: end if
-            # 12: if z1 ≠ ⊥ and j < 256 then
-            if z1 is not None and j < 256:
-                # 13: a_j = z1
-                a[j] = z1
-                # 14: j = j + 1
-                j += 1
+            # 5: z = H.Squeeze(ctx, 1) (batched in chunks)
+            ctx, buf = H.Squeeze(ctx, chunk)
+            if eta == 2:
+                for z in buf:
+                    # 6: z0 = CoeffFromHalfByte(z mod 16)
+                    b0 = z & 0x0F
+                    # 8: if z0 ≠ ⊥ then
+                    if b0 < 15:
+                        # 9: a_j = z0
+                        a[j] = 2 - (b0 % 5)
+                        # 10: j = j + 1
+                        j += 1
+                        if j == 256:
+                            return a  # 17: return a
+                    # 11: end if
+                    # 7: z1 = CoeffFromHalfByte(⌊z / 16⌋)
+                    b1 = z >> 4
+                    # 12: if z1 ≠ ⊥ and j < 256 then
+                    if b1 < 15:
+                        # 13: a_j = z1
+                        a[j] = 2 - (b1 % 5)
+                        # 14: j = j + 1
+                        j += 1
+                        if j == 256:
+                            return a  # 17: return a
+            else:
+                for z in buf:
+                    # 6: z0 = CoeffFromHalfByte(z mod 16)
+                    b0 = z & 0x0F
+                    # 8: if z0 ≠ ⊥ then
+                    if b0 < 9:
+                        # 9: a_j = z0
+                        a[j] = 4 - b0
+                        # 10: j = j + 1
+                        j += 1
+                        if j == 256:
+                            return a  # 17: return a
+                    # 11: end if
+                    # 7: z1 = CoeffFromHalfByte(⌊z / 16⌋)
+                    b1 = z >> 4
+                    # 12: if z1 ≠ ⊥ and j < 256 then
+                    if b1 < 9:
+                        # 13: a_j = z1
+                        a[j] = 4 - b1
+                        # 14: j = j + 1
+                        j += 1
+                        if j == 256:
+                            return a  # 17: return a
+            chunk = 136
         # 17: return a
         return a
 
@@ -593,7 +633,6 @@ class MLDSA:
         r_plus = r % MLDSA.q
         # Line 2: r_0 = r^+ mod^± (2^d)
         r0 = r_plus % (1 << MLDSA.d)
-        # TODO: document this
         if r0 > (1 << (MLDSA.d - 1)):
             r0 -= (1 << MLDSA.d)
         # Line 3: r1 = (r^+ - r0) / 2^d
@@ -684,9 +723,7 @@ class MLDSA:
     def use_hint_vector(self, h: list[list[int]], r: list[list[int]]) -> list[list[int]]:
         """Applies UseHint componentwise across vectors h and r."""
         return [[self.use_hint(h[i][j], r[i][j]) for j in range(256)] for i in range(len(h))]
-
     # Algorithm 43
-    # TODO: use pre-computed bit-reversal table
     @staticmethod
     def bit_rev8(m: int) -> int:
         assert 0 <= m < 256
@@ -880,7 +917,6 @@ class MLDSA:
                 continue
             # If both checks passed, exit the rejection loop
             break
-
         # Line 33: σ = sigEncode(c̃, z mod^± q, h)
         z_centered = [[self.mod_pm(coeff, self.q) for coeff in poly] for poly in z]
         assert __h is not None # to solve the python warning
@@ -913,6 +949,5 @@ class MLDSA:
         # --- Lines 12-13: Final checks ---
         c_tilde_prime = H(mu + self.w1_encode(w1_prime), self.lambd // 4)
         return self.vector_norm_inf(z) < (self.gamma1 - self.beta) and c_tilde == c_tilde_prime
-
 # Precompute zetas[0..255]
 MLDSA.ZETAS = [0] + [pow(MLDSA.ZETA, MLDSA.bit_rev8(m), MLDSA.q) for m in range(1, 256)]

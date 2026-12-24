@@ -15,4 +15,3 @@ is_valid = api.verify(pk, msg, sig)
 print(f"Signature valid: {is_valid}")
 
 
-

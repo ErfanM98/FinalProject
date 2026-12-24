@@ -3,7 +3,7 @@ from mldsa import MLDSA
 
 MSG = b"hello world"
 MODES = [MLDSA.ML_DSA_44, MLDSA.ML_DSA_65, MLDSA.ML_DSA_87]
-
+print("Comparing liboqs signatures with a sample `hello world` string as payload.`")
 for mode in MODES:
     ALG = "ML-DSA-" + str(mode)
     mldsa = MLDSA(mode)
@@ -25,3 +25,5 @@ for mode in MODES:
         oqs_sig = verifier.sign(MSG)
         assert mldsa.verify(oqs_pk, MSG, oqs_sig) is True, "Own Verify rejected liboqs signature"
         print("Interoperability passed in both directions for", ALG, ".")
+
+
